@@ -161,6 +161,20 @@ footer a{color:var(--dourado-claro);text-decoration:none;padding:8px 4px;display
 .modal-fechar{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:1px solid var(--linha);background:var(--preto3);color:var(--creme);font-size:19px;cursor:pointer}
 .modal-fechar:hover{border-color:var(--dourado)}
 body.travado{overflow:hidden}
+
+/* Página de muito obrigado (após pedir orçamento) */
+.pagina-obrigado{display:none;min-height:100svh;align-items:center;justify-content:center;text-align:center;padding:64px 0 calc(64px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:radial-gradient(ellipse 90% 55% at 50% 0%,rgba(201,162,75,.16),transparent 65%),var(--preto)}
+body.modo-obrigado .topo,body.modo-obrigado main,body.modo-obrigado footer,body.modo-obrigado .flutuante{display:none}
+body.modo-obrigado .pagina-obrigado{display:flex}
+.obrigado-icone{width:88px;height:88px;border-radius:50%;border:2px solid var(--dourado);background:rgba(201,162,75,.1);display:flex;align-items:center;justify-content:center;margin:0 auto 26px}
+.pagina-obrigado h2{font-size:clamp(36px,8vw,54px)}
+.pagina-obrigado h2 em{font-style:italic;color:var(--dourado-claro)}
+.pagina-obrigado .regua{margin:18px auto 20px}
+.pagina-obrigado p{color:var(--creme2);font-size:17.5px;max-width:520px;margin:0 auto}
+.pagina-obrigado p b{color:var(--creme)}
+.obrigado-passos{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:28px}
+.obrigado-passos span{border:1px solid rgba(232,207,143,.4);background:rgba(11,10,8,.45);border-radius:999px;padding:8px 16px;font-size:14.5px;color:#e9dfc9}
+.pagina-obrigado .acoes{margin-top:34px}
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   .escolha-corpo,.seta{transition:none}
@@ -395,6 +409,27 @@ body.travado{overflow:hidden}
   </section>
 </main>
 
+<section class="pagina-obrigado" id="pagina-obrigado" aria-labelledby="obrigado-titulo">
+  <div class="wrap">
+    <div class="obrigado-icone" aria-hidden="true">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#e8cf8f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5l5.5 5.5L20.5 6.5"/></svg>
+    </div>
+    <p class="bebas sec-rotulo">Pedido recebido</p>
+    <h2 id="obrigado-titulo" tabindex="-1">Muito <em>obrigado</em><span id="obrigado-nome"></span>!</h2>
+    <div class="regua"></div>
+    <p>Recebemos teu pedido de orçamento. <b>Em breve entraremos em contato pelo teu WhatsApp para envio da cotação.</b></p>
+    <div class="obrigado-passos">
+      <span>1 · Pedido recebido</span>
+      <span>2 · Cotação no teu WhatsApp</span>
+      <span>3 · A gente combina os detalhes</span>
+    </div>
+    <div class="acoes">
+      <a class="btn" href="https://www.instagram.com/oandersonstorymaker/" target="_blank" rel="noopener">Seguir no Instagram</a>
+      <button class="btn vazio" type="button" id="obrigado-voltar">Voltar para o início</button>
+    </div>
+  </div>
+</section>
+
 <footer>
   <div class="wrap">
     <p class="nome">Anderson <span class="ouro">Storymaker</span></p>
@@ -566,6 +601,23 @@ var sucessoCompleto = document.getElementById("sucesso-completo");
 var erroEnvio = document.getElementById("erro-envio");
 var enviando = false;
 
+/* Página de muito obrigado: depois de pedir o orçamento, o cliente
+   cai numa tela própria de agradecimento. */
+function mostrarObrigado(primeiroNome){
+  document.getElementById("obrigado-nome").textContent = primeiroNome ? ", " + primeiroNome : "";
+  document.body.classList.add("modo-obrigado");
+  document.body.classList.remove("travado");
+  try{ history.replaceState(null, "", "#obrigado"); }catch(e){}
+  window.scrollTo(0, 0);
+  document.getElementById("obrigado-titulo").focus();
+}
+document.getElementById("obrigado-voltar").addEventListener("click", function(){
+  document.body.classList.remove("modo-obrigado");
+  try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}
+  window.scrollTo(0, 0);
+});
+if(location.hash === "#obrigado") mostrarObrigado("");
+
 formCompleto.addEventListener("submit", function(e){
   e.preventDefault();
   if(enviando) return;
@@ -595,15 +647,8 @@ formCompleto.addEventListener("submit", function(e){
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify(dados)
   }).then(function(){
-    var primeiroNome = nome.split(" ")[0];
-    sucessoCompleto.innerHTML = "";
-    var forte = document.createElement("b");
-    forte.textContent = "Obrigado, " + primeiroNome + "! ";
-    sucessoCompleto.appendChild(forte);
-    sucessoCompleto.appendChild(document.createTextNode("Recebemos teu pedido de orçamento. Vamos entrar em contato pelo teu WhatsApp em breve."));
-    sucessoCompleto.classList.add("mostra");
     formCompleto.reset();
-    sucessoCompleto.focus();
+    mostrarObrigado(nome.split(" ")[0]);
   }).catch(function(){
     erroEnvio.classList.add("mostra");
   }).then(function(){
