@@ -136,6 +136,10 @@ textarea{min-height:96px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--dourado);outline-offset:1px}
 .erro{display:none;color:#ff9d8a;font-size:14.5px}
 .erro.mostra{display:block}
+.btn[disabled]{opacity:.6;cursor:wait}
+.sucesso{display:none;border:1px solid var(--dourado);border-radius:14px;padding:16px 18px;font-size:16px;background:rgba(201,162,75,.1);color:var(--creme)}
+.sucesso.mostra{display:block}
+.sucesso b{color:var(--dourado-claro)}
 .direto{text-align:center;margin-top:26px;color:var(--creme2);font-size:15.5px}
 .direto .btn{margin-top:12px}
 
@@ -348,6 +352,7 @@ body.travado{overflow:hidden}
             <div><label for="f-nome">Seu nome <span>*</span></label><input id="f-nome" autocomplete="name" placeholder="Como posso te chamar?"></div>
             <div><label for="f-zap">Seu WhatsApp <span>*</span></label><input id="f-zap" type="tel" autocomplete="tel" inputmode="tel" placeholder="(51) 99999-9999"></div>
           </div>
+          <div><label for="f-email">Seu e-mail</label><input id="f-email" type="email" autocomplete="email" inputmode="email" placeholder="seuemail@exemplo.com"></div>
           <div class="dupla">
             <div><label for="f-tipo">Tipo de evento ou empresa <span>*</span></label>
               <select id="f-tipo">
@@ -377,9 +382,10 @@ body.travado{overflow:hidden}
           <div><label for="f-desc">O que você está buscando?</label>
             <textarea id="f-desc" placeholder="Conte um pouco: como vai ser o evento, o que você imagina..."></textarea></div>
           <p class="erro" id="erro-completo">Preencha nome, WhatsApp, tipo de evento e data para eu conseguir te responder direitinho.</p>
-          <a class="btn" id="btn-completo" href="https://wa.me/5551985814442" target="_blank" rel="noopener">Pedir orçamento</a>
+          <p class="erro" id="erro-envio">Não conseguimos enviar agora. Tenta de novo em instantes ou chama no WhatsApp logo abaixo.</p>
+          <p class="sucesso" id="sucesso-completo" role="status" tabindex="-1"></p>
+          <button class="btn" id="btn-completo" type="submit">Pedir orçamento</button>
         </form>
-        <!-- Nota interna para o Anderson (nao aparece para o visitante): nesta versao o formulario monta a mensagem e abre o WhatsApp. A ligacao com a planilha do Google para registrar os pedidos entra no proximo passo. -->
       </div>
 
       <p class="direto">Prefere conversar direto?<br>
@@ -516,36 +522,20 @@ document.addEventListener("keydown", function(e){
   if(e.key === "Escape" && modal.classList.contains("aberto")) fecharModal();
 });
 
-/* Mensagens e validacao dos dois formularios. O href dos botoes e
-   atualizado a cada digitacao, para o toque abrir o WhatsApp direto. */
+/* Mensagem do pop-up: o href do botao e atualizado a cada digitacao,
+   para o toque abrir o WhatsApp direto. */
 var btnRapido = document.getElementById("btn-rapido");
 var btnCompleto = document.getElementById("btn-completo");
 
 function msgRapida(){
   return "Oi, Anderson! Meu nome é " + val("r-nome") + " e quero pedir um orçamento.\n\nTipo de evento: " + val("r-tipo") + "\nData: " + dataBR(val("r-data"));
 }
-function msgCompleta(){
-  var linhas = [
-    "Oi, Anderson! Meu nome é " + val("f-nome") + " e quero pedir um orçamento.",
-    "",
-    "Tipo de evento: " + val("f-tipo"),
-    "Data: " + dataBR(val("f-data"))
-  ];
-  if(val("f-cidade")) linhas.push("Cidade: " + val("f-cidade"));
-  linhas.push("Meu WhatsApp: " + val("f-zap"));
-  if(val("f-origem")) linhas.push("Onde encontrei vocês: " + val("f-origem"));
-  if(val("f-desc")){ linhas.push(""); linhas.push("O que estou buscando: " + val("f-desc")); }
-  return linhas.join("\n");
-}
 function atualizarLinks(){
   btnRapido.href = linkZap(msgRapida());
-  btnCompleto.href = linkZap(msgCompleta());
 }
-["form-rapido", "form-completo"].forEach(function(id){
-  var form = document.getElementById(id);
-  form.addEventListener("input", atualizarLinks);
-  form.addEventListener("change", atualizarLinks);
-});
+var formRapido = document.getElementById("form-rapido");
+formRapido.addEventListener("input", atualizarLinks);
+formRapido.addEventListener("change", atualizarLinks);
 atualizarLinks();
 
 function validar(ids, erroId){
@@ -568,19 +558,65 @@ btnRapido.addEventListener("click", function(e){
   atualizarLinks();
   setTimeout(fecharModal, 300);
 });
-btnCompleto.addEventListener("click", function(e){
-  if(!validarCompleto()){ e.preventDefault(); return; }
-  atualizarLinks();
+/* Formulario completo: envia o pedido para o Apps Script, que registra
+   o lead na planilha e avisa o Anderson por e-mail. */
+var SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxYGzUYbpN5T2hY4A0NR4OlmOy8Ziqc_x2ko6QfUvY8MWk6tkATUrzK4aej_K5cVT5o/exec";
+var formCompleto = document.getElementById("form-completo");
+var sucessoCompleto = document.getElementById("sucesso-completo");
+var erroEnvio = document.getElementById("erro-envio");
+var enviando = false;
+
+formCompleto.addEventListener("submit", function(e){
+  e.preventDefault();
+  if(enviando) return;
+  if(!validarCompleto()) return;
+
+  var nome = val("f-nome");
+  var dados = {
+    nome: nome,
+    whatsapp: val("f-zap"),
+    email: val("f-email"),
+    tipo: val("f-tipo"),
+    data: val("f-data"),
+    cidade: val("f-cidade"),
+    comoConheceu: val("f-origem"),
+    mensagem: val("f-desc")
+  };
+
+  enviando = true;
+  btnCompleto.disabled = true;
+  btnCompleto.textContent = "Enviando...";
+  erroEnvio.classList.remove("mostra");
+  sucessoCompleto.classList.remove("mostra");
+
+  fetch(SCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(dados)
+  }).then(function(){
+    var primeiroNome = nome.split(" ")[0];
+    sucessoCompleto.innerHTML = "";
+    var forte = document.createElement("b");
+    forte.textContent = "Obrigado, " + primeiroNome + "! ";
+    sucessoCompleto.appendChild(forte);
+    sucessoCompleto.appendChild(document.createTextNode("Recebemos teu pedido de orçamento. Vamos entrar em contato pelo teu WhatsApp em breve."));
+    sucessoCompleto.classList.add("mostra");
+    formCompleto.reset();
+    sucessoCompleto.focus();
+  }).catch(function(){
+    erroEnvio.classList.add("mostra");
+  }).then(function(){
+    enviando = false;
+    btnCompleto.disabled = false;
+    btnCompleto.textContent = "Pedir orçamento";
+  });
 });
 
-/* Enter dentro de um campo segue o mesmo caminho do toque no botao */
+/* Enter dentro de um campo do pop-up segue o mesmo caminho do toque no botao */
 document.getElementById("form-rapido").addEventListener("submit", function(e){
   e.preventDefault();
   if(validarRapido()) btnRapido.click();
-});
-document.getElementById("form-completo").addEventListener("submit", function(e){
-  e.preventDefault();
-  if(validarCompleto()) btnCompleto.click();
 });
 </script>
 <script>
